@@ -5,6 +5,7 @@ Reads GEMINI_API_KEY / GEMINI_API_KEYS / GEMINI_MODEL from environment variables
 """
 import hashlib
 import os
+import re
 import socket
 import time
 from typing import Any, Dict
@@ -39,7 +40,8 @@ class BudgetedLLMClient:
         self.exhausted_keys = set()
         self.model = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
         self.max_calls = max_calls
-        self.min_interval = min_interval
+        # Tu dong gian nhip theo so API key (Free Tier ~15 RPM/key) de tranh 429 RPM
+        self.min_interval = max(min_interval, 4.2 / max(1, len(self.api_keys)))
         self.calls_made = 0
         self.last_call = 0.0
         self.cache: Dict[str, Dict[str, Any]] = {}
@@ -75,7 +77,8 @@ class BudgetedLLMClient:
             time.sleep(wait)
 
         last_err = None
-        for attempt in range(4):
+        rpm_waits = 0
+        for attempt in range(6):
             t0 = time.perf_counter()
             try:
                 resp = self.client.chat.completions.create(
@@ -116,6 +119,17 @@ class BudgetedLLMClient:
                         print(f"[BudgetedLLMClient] Chuyển sang API Key #{self.key_idx + 1}...")
                         self._init_client()
                         continue
+                    is_rpm = ("perminute" in err_s or "requestsperminute" in err_s or "retry in" in err_s) and "perday" not in err_s
+                    if is_rpm and rpm_waits < 3:
+                        m = re.search(r"retry in ([0-9]+(?:\.[0-9]+)?)", err_s)
+                        delay = min(45.0, max(5.0, (float(m.group(1)) if m else 15.0) + 2.0))
+                        rpm_waits += 1
+                        print(f"[BudgetedLLMClient] Chạm giới hạn theo phút (RPM). Đang chờ {delay:.1f}s rồi thử lại...")
+                        time.sleep(delay)
+                        self.exhausted_keys.clear()
+                        self.key_idx = 0
+                        self._init_client()
+                        continue
                     msg = f"[BudgetedLLMClient] DỪNG NGAY: Tất cả {len(self.api_keys)} API Key đều đã chạm hạn mức (429/Quota)!"
                     print(msg)
                     raise RuntimeError(msg)
@@ -127,7 +141,7 @@ class BudgetedLLMClient:
 _DEFAULT_CLIENT = None
 
 
-def call_llm(prompt: str, system: str = "You are a concise, accurate assistant.", max_tokens: int = 128, temperature: float = 0.0, max_calls: int = 80) -> Dict[str, Any]:
+def call_llm(prompt: str, system: str = "You are a concise, accurate assistant.", max_tokens: int = 128, temperature: float = 0.0, max_calls: int = 120) -> Dict[str, Any]:
     global _DEFAULT_CLIENT
     if _DEFAULT_CLIENT is None:
         _DEFAULT_CLIENT = BudgetedLLMClient(max_calls=max_calls)

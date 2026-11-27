@@ -30,3 +30,4 @@ Thumbs.db
 output/
 scratch/
 test_run/
+templates/_synthesized/

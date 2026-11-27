@@ -8,32 +8,20 @@ from typing import Dict, List, Optional, Any
 class TemplateManager:
     """
     Quản lý toàn bộ kho Template (Template Zoo) của DeepScientist:
-    - 16 PyTorch benchmark templates (gnn_graph_learning, recommender_system, causal_trial_emulation,
-      reinforcement_learning, mobilenetV3, nanoGPT, 2d_diffusion, time_series_forecasting, etc.)
+    - 6 PyTorch benchmark templates (causal_trial_emulation, reinforcement_learning,
+      nanoGPT, 2d_diffusion, grokking, time_series_forecasting)
     - Hỗ trợ định tuyến thông minh song ngữ (Tiếng Việt & Tiếng Anh) qua Semantic LLM Router & Heuristic Keyword Matcher.
     """
-
-    EXCLUDED_TEMPLATES = {
-        "mobilenetV3",
-        "earthquake-prediction",
-        "tensorf",
-        "MACE",
-        "sketch_rnn",
-        "probes",
-        "seir",
-        "gnn_graph_learning",
-        "recommender_system",
-    }
 
     def __init__(self, custom_templates_dir: Optional[str] = None):
         base_dir = os.path.dirname(os.path.abspath(__file__))
         self.templates_dir = custom_templates_dir or base_dir
 
     def list_available_templates(self) -> List[str]:
-        """Liệt kê tất cả các template đang hoạt động (đã lọc bỏ các template thử nghiệm/kém chất lượng)."""
+        """Liệt kê tất cả các template đang hoạt động."""
         templates = []
         for name in os.listdir(self.templates_dir):
-            if name in self.EXCLUDED_TEMPLATES:
+            if name.startswith("_") or name.startswith("."):
                 continue
             p = os.path.join(self.templates_dir, name)
             if os.path.isdir(p) and os.path.exists(os.path.join(p, "experiment.py")):
@@ -114,20 +102,6 @@ class TemplateManager:
                 shutil.copytree(s_item, d_item, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "latex"))
             else:
                 shutil.copy2(s_item, d_item)
-
-    def load_prompt_info(self, template_name: str) -> Dict[str, Any]:
-        """Đọc thông tin prompt.json của template."""
-        src = self.get_template_path(template_name)
-        if not src:
-            return {}
-        p_path = os.path.join(src, "prompt.json")
-        if os.path.exists(p_path):
-            with open(p_path, "r", encoding="utf-8") as f:
-                return json.load(f)
-        return {
-            "system": f"You are working with the {template_name} PyTorch benchmark codebase.",
-            "task_description": "Train and evaluate model performance under proposed architectural enhancements."
-        }
 
     def assess_template_suitability(self, topic: str, llm: Optional[Any] = None) -> Dict[str, Any]:
         """
@@ -246,14 +220,6 @@ TEMPLATE_METADATA = {
             "khói bếp", "sinh khối", "đường hô hấp", "y tế", "y sinh", "tác động của", "khảo sát tác động"
         ]
     },
-    "recommender_system": {
-        "domain": "Recommender Systems & Information Retrieval",
-        "description": "Matrix factorization, collaborative filtering, neural recommendation, and fairness-aware item ranking.",
-        "keywords": [
-            "recommend", "recommender", "recommendation", "user", "item", "collaborative filtering", "cf", "fairness", "rating", "ranking",
-            "gợi ý", "hệ thống gợi ý", "đề xuất", "lọc cộng tác", "xếp hạng", "người dùng", "sản phẩm"
-        ]
-    },
     "reinforcement_learning": {
         "domain": "Deep Reinforcement Learning & Continuous Control",
         "description": "Deep Q-Networks (DQN), continuous state-space MDP control, experience replay, target networks, and temporal difference learning.",
@@ -262,22 +228,6 @@ TEMPLATE_METADATA = {
             "dqn", "policy gradient", "ppo", "actor-critic", "agent", "reward", "markov",
             "mdp", "cartpole", "control", "exploration", "replay buffer", "bellman",
             "học tăng cường", "phần thưởng", "hành động", "tác nhân", "điều khiển robot"
-        ]
-    },
-    "mobilenetV3": {
-        "domain": "Computer Vision & CNNs",
-        "description": "Deep Convolutional Neural Networks, lightweight image classification, CIFAR benchmark.",
-        "keywords": [
-            "vision", "image", "conv", "cnn", "mobilenet", "cifar", "classification", "visual",
-            "thị giác", "thị giác máy tính", "hình ảnh", "nhận diện ảnh", "phân loại ảnh", "nhận dạng"
-        ]
-    },
-    "gnn_graph_learning": {
-        "domain": "Graph Neural Networks & Relational Learning",
-        "description": "Semi-supervised node classification on topological graphs, GCN, GAT, message passing.",
-        "keywords": [
-            "graph", "gnn", "node", "edge", "topolog", "gcn", "gat", "subgraph", "network topology",
-            "đồ thị", "mạng đồ thị", "mạng lưới", "mạng xã hội", "liên kết", "nút mạng"
         ]
     },
     "nanoGPT": {
@@ -304,41 +254,11 @@ TEMPLATE_METADATA = {
             "chuỗi thời gian", "dự báo", "dự đoán", "lũ lụt", "ngập lụt", "thủy văn", "tiêu thụ điện", "điện năng", "phụ tải", "thời tiết", "mực nước"
         ]
     },
-    "seir": {
-        "domain": "Epidemiological Dynamics & ODE Simulation",
-        "description": "Compartmental disease modeling with differential equations.",
-        "keywords": ["epidemic", "seir", "disease", "infection", "virus", "ode", "differential equations", "pandemic", "dịch bệnh", "lây nhiễm"]
-    },
-    "earthquake-prediction": {
-        "domain": "Geophysical Time Series",
-        "description": "Seismic time-series signal prediction and laboratory earthquake timing.",
-        "keywords": ["earthquake", "seismic", "geophysics", "fault", "động đất", "địa chấn"]
-    },
     "grokking": {
         "domain": "Theoretical Deep Learning Dynamics",
         "description": "Delayed generalization, algorithmic dataset memorization, weight decay dynamics.",
         "keywords": ["grok", "grokking", "generalization", "overfitting", "algorithmic learning"]
     },
-    "sketch_rnn": {
-        "domain": "Sequential Vector Graphics & Drawing",
-        "description": "Recurrent VAE for sequential stroke generation.",
-        "keywords": ["sketch", "drawing", "stroke", "vector graphics", "rnn vae"]
-    },
-    "tensorf": {
-        "domain": "3D Neural Rendering & Radiance Fields",
-        "description": "Tensorial Radiance Fields for 3D novel view synthesis.",
-        "keywords": ["nerf", "tensorf", "radiance field", "3d rendering", "view synthesis"]
-    },
-    "MACE": {
-        "domain": "Atomic & Molecular Physics",
-        "description": "Higher-order equivariant message passing for molecular force fields.",
-        "keywords": ["molecule", "molecular", "interatomic", "atom", "chemistry", "force field", "mace", "phân tử", "nguyên tử"]
-    },
-    "probes": {
-        "domain": "Model Interpretability & Memory Profiling",
-        "description": "Linear probing of representation dynamics and GPU allocation.",
-        "keywords": ["probe", "probing", "interpretability", "representation analysis"]
-    }
 }
 
 
@@ -351,30 +271,11 @@ TEMPLATE_SCORING_RULES: Dict[str, list] = {
         ("biomass smoke", 25.0), ("khói sinh khối", 25.0), ("khói bếp", 25.0), ("sglt2", 20.0), ("glp-1", 20.0),
         ("cardiovascular", 15.0), ("respiratory", 15.0), ("confounding", 15.0)
     ],
-    "recommender_system": [
-        ("recommender system", 30.0), ("recommendation system", 30.0), ("hệ thống gợi ý", 30.0), ("hệ thống đề xuất", 30.0),
-        ("collaborative filtering", 25.0), ("lọc cộng tác", 25.0), ("matrix factorization", 25.0),
-        ("recommender", 20.0), ("recommendation", 15.0), ("item ranking", 18.0), ("fairness in recommendation", 25.0),
-        ("gợi ý sản phẩm", 20.0), ("đề xuất sản phẩm", 20.0)
-    ],
     "reinforcement_learning": [
         ("reinforcement learning", 30.0), ("học tăng cường", 30.0), ("deep q-network", 25.0), ("dqn", 20.0),
         ("policy gradient", 25.0), ("ppo", 20.0), ("actor-critic", 25.0), ("markov decision", 25.0), ("mdp", 18.0),
         ("q-learning", 20.0), ("continuous control", 20.0), ("reward function", 18.0), ("cartpole", 20.0),
         ("điều khiển robot", 20.0), ("tác nhân học tăng cường", 20.0), ("experience replay", 20.0)
-    ],
-    "mobilenetV3": [
-        ("image classification", 25.0), ("phân loại ảnh", 25.0), ("nhận diện ảnh", 25.0), ("nhận dạng hình ảnh", 25.0),
-        ("computer vision", 25.0), ("thị giác máy tính", 25.0), ("cnn", 18.0), ("convolutional", 18.0),
-        ("mobilenet", 25.0), ("cifar", 20.0), ("imagenet", 20.0), ("object detection", 20.0),
-        ("phát hiện đối tượng", 20.0), ("visual recognition", 20.0)
-    ],
-    "gnn_graph_learning": [
-        ("graph neural network", 30.0), ("mạng nơ-ron đồ thị", 30.0), ("graph neural", 25.0), ("gnn", 22.0),
-        ("graph convolutional", 25.0), ("gcn", 22.0), ("graph attention", 25.0), ("gat", 22.0),
-        ("node classification", 22.0), ("link prediction", 22.0), ("phân loại nút", 22.0),
-        ("đồ thị tri thức", 18.0), ("knowledge graph", 18.0), ("mạng đồ thị", 20.0), ("graph representation", 20.0),
-        ("molecular graph", 20.0), ("relational learning", 20.0), ("graph", 10.0)
     ],
     "nanoGPT": [
         ("language model", 25.0), ("mô hình ngôn ngữ", 25.0), ("large language model", 25.0), ("llm", 20.0),
@@ -400,37 +301,10 @@ TEMPLATE_SCORING_RULES: Dict[str, list] = {
         ("multivariate time series", 25.0), ("load forecast", 20.0),
         ("lstm", 10.0), ("gru", 10.0), ("temporal", 8.0)
     ],
-    "seir": [
-        ("seir", 30.0), ("epidemic", 25.0), ("epidemiological", 25.0), ("dịch bệnh", 25.0),
-        ("infectious disease", 25.0), ("disease transmission", 25.0), ("compartmental model", 25.0),
-        ("pandemic", 20.0), ("virus transmission", 20.0), ("lây nhiễm", 18.0), ("ode simulation", 20.0),
-        ("differential equation", 18.0)
-    ],
-    "earthquake-prediction": [
-        ("earthquake", 30.0), ("động đất", 30.0), ("seismic", 25.0), ("địa chấn", 25.0),
-        ("laboratory earthquake", 25.0), ("acoustic emission", 22.0), ("fault rupture", 22.0), ("geophysical", 20.0)
-    ],
     "grokking": [
         ("grokking", 30.0), ("delayed generalization", 25.0), ("algorithmic reasoning", 20.0),
         ("algorithmic dataset", 25.0), ("weight decay dynamics", 22.0), ("generalization phase transition", 25.0),
         ("memorization", 15.0)
     ],
-    "sketch_rnn": [
-        ("sketch-rnn", 30.0), ("sketch rnn", 30.0), ("quickdraw", 25.0), ("stroke generation", 25.0),
-        ("vector graphics", 22.0), ("drawing generation", 22.0), ("sketch generation", 25.0), ("sketch", 15.0)
-    ],
-    "tensorf": [
-        ("tensorf", 30.0), ("nerf", 25.0), ("neural radiance field", 30.0), ("radiance field", 25.0),
-        ("novel view synthesis", 25.0), ("3d neural rendering", 25.0), ("3d view synthesis", 25.0)
-    ],
-    "MACE": [
-        ("mace", 30.0), ("molecular force field", 30.0), ("interatomic potential", 25.0),
-        ("atomic cluster expansion", 25.0), ("equivariant message passing", 25.0),
-        ("molecular dynamics", 22.0), ("lực phân tử", 22.0), ("hóa học tính toán", 20.0), ("interatomic", 20.0)
-    ],
-    "probes": [
-        ("linear probe", 25.0), ("probing representation", 25.0), ("interpretability probe", 25.0),
-        ("memory profiling", 22.0), ("representation probing", 25.0), ("activation probing", 22.0)
-    ]
 }
 

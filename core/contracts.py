@@ -118,24 +118,6 @@ class ClaimItem:
     is_statistically_significant: bool = False
     source_file: str = "results.json"
 
-    def format_canonical_statement(self) -> str:
-        """Sinh câu phát ngôn chuẩn mực, chính xác 100% về mặt toán học."""
-        std_str = f" ± {self.method_std:.4f}" if self.method_std > 0 else ""
-        if not self.baseline_name:
-            return f"{self.method_name} đạt {self.metric_key} là {self.method_mean:.4f}{std_str}"
-        
-        dir_word = "cao hơn" if self.delta > 0 else "thấp hơn"
-        better_word = "vượt trội hơn" if (
-            (self.direction == "higher_is_better" and self.delta > 0) or
-            (self.direction == "lower_is_better" and self.delta < 0)
-        ) else "kém hơn"
-
-        return (
-            f"{self.method_name} đạt {self.metric_key} là {self.method_mean:.4f}{std_str}, "
-            f"thể hiện hiệu năng {better_word} ({dir_word} {abs(self.delta):.4f}, tương đương {abs(self.rel_improvement_pct):.1f}%) "
-            f"so với {self.baseline_name} ({self.baseline_mean:.4f})"
-        )
-
 
 def validate_results_data(data: Dict[str, Any]) -> List[str]:
     """Kiểm tra tính hợp lệ của tệp kết quả chạy thật (hỗ trợ cả Flat và Nested Template dict). Trả về danh sách vi phạm."""

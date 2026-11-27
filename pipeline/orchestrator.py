@@ -52,7 +52,6 @@ from pipeline.domain_registry import (
     extract_domain_context,
     get_dataset_info_for_template,
     get_domain_hyperparameters,
-    TEMPLATE_DATASET_INFO,
 )
 
 
@@ -80,8 +79,9 @@ class DeepScientistPipeline:
         self.template_manager = TemplateManager()
 
         self.knowledge_store = KnowledgeStore(data_dir=data_dir)
-        if not check_internet_connection(timeout=2.0):
-            print("[KnowledgeStore] Không phát hiện kết nối Internet. Kích hoạt chế độ dự phòng ngoại tuyến (papers.jsonl)...")
+        self._is_online = self.online_search and check_internet_connection(timeout=2.0)
+        if not self._is_online:
+            print("[KnowledgeStore] Chế độ ngoại tuyến (hoặc không có Internet). Nạp kho dự phòng (papers.jsonl)...")
             self.knowledge_store.load_all_data()
         else:
             print("[KnowledgeStore] Đã xác thực kết nối Internet. Kích hoạt cơ chế cào trực tuyến (OpenAlex & arXiv API). Tối ưu hóa bộ nhớ RAM.")
@@ -218,7 +218,7 @@ Rules:
         # BƯỚC 0: KIỂM ĐỊNH ĐỘ PHỦ DỮ LIỆU & ĐỘ TƯƠNG THÍCH TEMPLATE
         # -------------------------------------------------------------
         print(">>> GIAI ĐOẠN 0: KIỂM ĐỊNH ĐỘ PHỦ DỮ LIỆU & ĐỘ TƯƠNG THÍCH TEMPLATE (Pre-Flight Assessment)")
-        is_net_available = check_internet_connection(timeout=2.0)
+        is_net_available = self._is_online
         data_cov = self.knowledge_store.assess_topic_coverage(topic, is_online=is_net_available)
         tpl_suit = self.template_manager.assess_template_suitability(topic, llm=self.llm)
 
@@ -276,8 +276,8 @@ Rules:
         self._emit_event(run_id or run_name, 1, "running", "Searching literature and knowledge graph", 0.14, run_dir=run_dir)
         print("\n>>> GIAI ĐOẠN 1: KHAI PHÁ ĐỒ THỊ TRI THỨC TOÀN CỤC (ResearchAgent Global Graph)")
 
-        # Kiểm tra nhanh kết nối Internet (Fast Ping 2s)
-        is_online = check_internet_connection(timeout=2.0)
+        # Dùng lại kết quả kiểm tra kết nối đã xác thực ở Pre-Flight
+        is_online = is_net_available
         target_paper = None
         related_papers = []
         discovered_entities = []

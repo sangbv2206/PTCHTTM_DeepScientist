@@ -111,7 +111,7 @@ class LaTeXWriter:
         elif len(clean_ds_base) > 35:
             dataset_abbr = "".join([w[0].upper() for w in re.findall(r"[A-Za-z0-9]+", clean_ds_base) if w.lower() not in ["and", "for", "with", "of", "the", "a"]])[:5]
         else:
-            dataset_abbr = clean_ds_base
+            dataset_abbr = clean_ds_base.replace("_", "-")
 
         user_topic = context.get("user_topic") or context.get("topic") or ""
         research_mode = context.get("research_mode", "innovate")
@@ -320,6 +320,7 @@ class LaTeXWriter:
                 )
             else:
                 t_cap = f"\\textbf{{Primary empirical and methodological validation of \\textsc{{{method_abbr}}}.}} Empirical convergence dynamics and primary evaluation trajectory on the \\textsc{{{dataset_abbr}}} benchmark."
+            t_cap = re.sub(r"(?<!\\)_", r"\_", t_cap)
             teaser_latex = f"""\\begin{{figure*}}[t]
 \\centering
 \\includegraphics[width=0.92\\textwidth]{{{teaser_file}}}
@@ -793,10 +794,18 @@ Output ONLY raw BibTeX."""
             return f"\\texttt{{{content}}}"
         text = re.sub(r"(?<![a-zA-Z0-9])'([a-zA-Z0-9]+(?:_[a-zA-Z0-9]+)+)'(?![a-zA-Z0-9])", clean_quoted_identifiers, text)
 
-        # Thoát các dấu gạch dưới tự do trong văn bản thường
+        # Loại bỏ các environment không tồn tại do LLM tự bịa (ví dụ \begin{diskussion}, \begin{limitations}, \begin{broaderimpact})
+        text = re.sub(
+            r"\\(?:begin|end)\{(?:diskussion|discussion|limitations|broaderimpact|broader_impact|impact|ethics_statement|reproducibility_statement)\}\s*",
+            "",
+            text,
+            flags=re.IGNORECASE,
+        )
+
+        # Thoát các dấu gạch dưới tự do trong văn bản thường (kể cả trong caption của figure/table, chỉ bỏ qua math và \label/\ref/\includegraphics/\cite)
         def escape_plain_text_underscores(t: str) -> str:
             pattern = re.compile(
-                r'(\\begin\{(?:equation|equation\*|align|align\*|gather|gather\*|table|table\*|figure|figure\*|tabular|tabularx)\}[\s\S]*?\\end\{(?:equation|equation\*|align|align\*|gather|gather\*|table|table\*|figure|figure\*|tabular|tabularx)\})|'
+                r'(\\begin\{(?:equation|equation\*|align|align\*|gather|gather\*)\}[\s\S]*?\\end\{(?:equation|equation\*|align|align\*|gather|gather\*)\})|'
                 r'(\$\$[\s\S]*?\$\$)|'
                 r'(\\\[[\s\S]*?\\\])|'
                 r'(\$(?:\\\$|[^\$])+\$)|'
@@ -840,19 +849,30 @@ Output ONLY raw BibTeX."""
 
         text = re.sub(r"\\begin\{table\}[\s\S]*?\\end\{table\}", upgrade_wide_table, text)
 
-        # Tự động co gọn các công thức toán quá dài bằng adjustbox
+        # Tự động co gọn các công thức toán quá dài bằng adjustbox (hỗ trợ cả equation, equation*, $$, và \[...\])
+        def _need_shrink_math(content: str) -> bool:
+            if "&" in content or r"\adjustbox" in content or r"\resizebox" in content or r"\begin{" in content:
+                return False
+            lines = [l.strip() for l in content.split(r"\\")]
+            max_len = max([len(l) for l in lines] if lines else [0])
+            return max_len > 75 or (r"\frac" in content and len(content) > 70)
+
         def wrap_wide_equation(match):
             eq_env = match.group(1)
             content = match.group(2).strip()
-            if "&" in content or "align" in eq_env.lower():
+            if "align" in eq_env.lower() or not _need_shrink_math(content):
                 return match.group(0)
-            lines = [l.strip() for l in content.split(r"\\")]
-            max_len = max([len(l) for l in lines] if lines else [0])
-            if (max_len > 80 or (r"\frac" in content and len(content) > 90)) and r"\adjustbox" not in content and r"\resizebox" not in content:
-                return f"\\begin{{{eq_env}}}\n\\adjustbox{{max width=0.95\\columnwidth}}{{\\ensuremath{{\\displaystyle {content}}}}}\n\\end{{{eq_env}}}"
-            return match.group(0)
+            return f"\\begin{{{eq_env}}}\n\\adjustbox{{max width=0.95\\columnwidth}}{{\\ensuremath{{\\displaystyle {content}}}}}\n\\end{{{eq_env}}}"
+
+        def wrap_wide_display_math(match):
+            content = match.group(1).strip()
+            if not _need_shrink_math(content):
+                return match.group(0)
+            return f"\\[\n\\adjustbox{{max width=0.95\\columnwidth}}{{\\ensuremath{{\\displaystyle {content}}}}}\n\\]"
 
         text = re.sub(r"\\begin\{(equation|equation\*)\}([\s\S]*?)\\end\{\1\}", wrap_wide_equation, text)
+        text = re.sub(r"\$\$([\s\S]*?)\$\$", wrap_wide_display_math, text)
+        text = re.sub(r"\\\[([\s\S]*?)\\\]", wrap_wide_display_math, text)
 
         # Loại bỏ các lệnh formatting bị cắt cụt do LLM token truncation
         text = re.sub(r"\\(textit|textbf|texttt|textsc|emph)\{[^}\n]*$", "", text)

@@ -332,19 +332,3 @@ class ExternalPaperRetriever:
 
         if new_count > 0:
             print(f"[ExternalRetriever] Da ghi nho {new_count} bai bao moi vao cache offline: {self.cache_file}")
-
-    def load_from_cache(self) -> List[Dict[str, Any]]:
-        """Tải các bài báo đã được cache từ trước."""
-        if not os.path.exists(self.cache_file):
-            return []
-
-        cached_papers = []
-        try:
-            with open(self.cache_file, "r", encoding="utf-8") as f:
-                for line in f:
-                    if line.strip():
-                        cached_papers.append(json.loads(line))
-        except Exception as e:
-            print(f"[ExternalRetriever] Loi doc cache: {e}")
-
-        return cached_papers
